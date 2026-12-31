@@ -2,7 +2,7 @@
 
 PlayStation emulator for Nintendo 3DS, focused on Old 3DS, with ARM dynamic recompilation, PICA200 rendering and a built-in game selection menu.
 
-**Status:** 1.1 public release. Performance and compatibility vary by game. See the [compatibility list](https://docs.google.com/spreadsheets/d/1a4spGl04Ifa7b6z-9ViKsW8Kles3BkYQWuWRbdsg8Oo/edit).
+**Status:** 1.1 public release. Performance and compatibility vary by game. See the [compatibility list](COMPATIBILITY.md).
 
 ## Download and install
 

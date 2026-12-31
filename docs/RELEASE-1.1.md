@@ -11,7 +11,7 @@ core or runtime behavior changes were made after beta 2.
 - Preserved JIT, PICA renderer, save states, memory cards and existing banner/icon.
 
 ## Compatibility
-See [performance game list](https://docs.google.com/spreadsheets/d/1a4spGl04Ifa7b6z-9ViKsW8Kles3BkYQWuWRbdsg8Oo/edit).
+See [performance game list](../COMPATIBILITY.md).
 Performance and compatibility vary between games, particularly demanding 3D
 scenes. Resident Evil 3 inventory and other game-specific compatibility issues
 remain unresolved; the list is not a claim of full compatibility.

@@ -45,19 +45,8 @@ corrige automáticamente ruido del SPU (p.ej. Mortal Kombat Trilogy).
 - Compilación 3DSX/CIA y validación estructural.
 - Hardware: pendiente.
 
-## Lista de partidas beta 1 (reporte del usuario)
-Fuente: https://docs.google.com/spreadsheets/d/1a4spGl04Ifa7b6z-9ViKsW8Kles3BkYQWuWRbdsg8Oo/edit
-| Juego | FPS visuales | Audio | Gráficos | Clasificación |
-|---|---|---|---|---|
-| Dino Crisis | 24–30, cinemáticas lentas | Grave en escenas exigentes | Bien | Inestable |
-| Resident Evil 2 | 13–30 | Grave en escenas exigentes | Bien | Inestable |
-| Resident Evil 3 Nemesis | 11–30 | Grave en escenas exigentes | Baúl congela juego e interfaz ausente | Injugable |
-| Crash Team Racing | 7–20 | Lento | Bien | Inestable |
-| Pepsiman | 15 | Lento | Bien | Injugable |
-| Silent Hill | 11–23 | Grave en escenas exigentes | Bien | Inestable |
-| Mortal Kombat Trilogy | 60 | Ruido en menús | Bien | Estable |
-| Tomb Raider | 30 | Bien | Bien | PERFECTO |
-Todos AUTO frameskip; guardado reportado funcional en todos. Hoja sin cambios.
+## Compatibility reports
+See the [English compatibility list](../COMPATIBILITY.md) for beta 1 user-reported results.
 
 ## Prueba prioritaria
 Sobreinstalar CIA o sustituir 3DSX; respaldar saves/config.ini.

@@ -4,12 +4,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "ui_config.h"
-#define BUNUELO_VERSION "1.0.1"
+#define BUNUELO_VERSION "1.1"
 typedef struct { char *name; bool old; } Game;
+bool menu_update_stereo(void);
+void menu_disable_stereo(void);
+bool menu_stereo_active(void);
 void menu_draw_top(const Game *games,unsigned count,unsigned selected);
 void menu_animate(const Game *games,unsigned count,unsigned previous,unsigned selected,int direction);
 void menu_draw_bottom(bool settings,const char *frameskip,const char *audio,bool bios);
 void menu_release_covers(void);
+unsigned menu_cover_directory_scans(void);
 enum { UI_HOME, UI_SETTINGS, UI_AUDIO, UI_MAP, UI_GAME };
 void menu_set_language(bool english);
 void menu_draw_page(int page,const UiConfig *c,int mapping,bool in_game);

@@ -30,6 +30,11 @@ extern unsigned bunuelo_cache_calls, bunuelo_cd_calls;
 extern unsigned bunuelo_spu_unit_n,bunuelo_spu_nointerp_n,bunuelo_spu_phase_n;
 extern void bunuelo_cd_cache_stats(unsigned out[4]);
 static bool home_interrupted;
+static bool selector_restore;
+static void selector_apt_hook(APT_HookType type,void *unused){
+    (void)unused;
+    if(type==APTHOOK_ONRESTORE)selector_restore=true;
+}
 /* The hook executes on the main thread while APT still owns GSP and DSP.
  * The stack context remains alive until aptUnhook. */
 typedef struct {const char *card;bool safe;unsigned *persisted;bool saved;} HomeContext;
@@ -89,7 +94,7 @@ static int page=UI_HOME,mapping=-1;
 
 static const char *tr(const char *es,const char *en){return config.english?en:es;}
 static const bool audio_requested=true;
-static const char *audio_names[]={"TONO","FIJO","VARIABLE"};
+static const char *audio_names[]={"TONO","FIJO","VARIABLE","AUTO"};
 static unsigned game_count;
 static u32 keys;
 static touchPosition touch;
@@ -155,10 +160,11 @@ static const char *skip_name(void) { return skip_requested==2?"AUTO":skip_reques
 static void flush_bottom(void){GSPGPU_FlushDataCache(gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL),320*240*2);}
 static void draw_menu(unsigned idx) {
     menu_set_language(config.english);
+    menu_update_stereo();
     menu_draw_top(games,game_count,idx);
     menu_draw_page(page,&config,mapping,false);
     gfxFlushBuffers();
-    gfxScreenSwapBuffers(GFX_TOP,false);
+    gfxScreenSwapBuffers(GFX_TOP,menu_stereo_active());
     gspWaitForVBlank();
 }
 static void redraw_settings(bool in_game){
@@ -189,7 +195,7 @@ static bool settings_input(u32 down,touchPosition t,bool in_game){
         else if(menu_hit(t.px,t.py,6,206,308,30)){page=UI_MAP;return true;}
         else return false;
     }else if(page==UI_AUDIO){
-        if(menu_hit(t.px,t.py,6,46,308,36))config.mode=(config.mode+1)%3;
+        if(menu_hit(t.px,t.py,6,46,308,36))config.mode=(config.mode+1)%4;
         else if(menu_hit(t.px,t.py,122,92,44,36)){if(config.volume>=10)config.volume-=10;}
         else if(menu_hit(t.px,t.py,270,92,44,36)){if(config.volume<=90)config.volume+=10;}
         else if(menu_hit(t.px,t.py,6,138,308,36))config.mute^=1;
@@ -539,7 +545,9 @@ static void play(const Game *game) {
                 psx3d_skip.phase_ticks[6]*unit,psx3d_skip.phase_ticks[7]*unit,
                 pica_guard_ticks_take()*unit);
             memset(psx3d_skip.phase_ticks,0,sizeof psx3d_skip.phase_ticks);
-            core_note("audio_stats received=%" PRIu64 " dropped=%" PRIu64 " underruns=%u buffered=%u rate=%u ratio=%u%%\n",as.received,as.dropped,as.underruns,as.buffered,as.rate,as.ratio_pct);
+            core_note("audio_stats received=%" PRIu64 " dropped=%" PRIu64 " underruns=%u buffered=%u rate=%u ratio=%u%% stretch_blocks=%u stretch_ms_per_block=%.3f\n",
+                as.received,as.dropped,as.underruns,as.buffered,as.rate,as.ratio_pct,as.stretch_blocks,
+                as.stretch_blocks?(double)as.stretch_ticks*1000.0/SYSCLOCK_ARM11/as.stretch_blocks:0.0);
             core_note("frameskip_stats drawn=%u selected_skip=%u words_drawn=%u words_skipped=%u pictures=%u protected=%u auto_level=%u target_draw_pct=%u switches=%u\n",
                 psx3d_skip.flips_drawn,psx3d_skip.flips_skipped,psx3d_skip.words_drawn,psx3d_skip.words_skipped,psx3d_skip.pictures,psx3d_skip.protected_count,psx3d_skip.auto_mode?psx3d_skip.auto_skip:0,psx3d_skip.auto_mode?psx3d_skip_auto_draw_pct(&psx3d_skip):active_skip==3?33:active_skip==1?50:100,psx3d_skip.auto_switches);
             psx3d_skip.flips_drawn=psx3d_skip.flips_skipped=0;
@@ -551,11 +559,12 @@ static void play(const Game *game) {
     }
     aptUnhook(&game_hook);
     audio_sink=NULL;core_log_defer(false);
-    if(aptShouldClose() && home_interrupted){
+    if(aptShouldClose() && (home_interrupted || !gspHasGpuRight())){
         /* APT cancelled the suspended title, not a normal game exit.
          * GPU rights / VBlank and DSP need not be available. No more
          * submission, plugin shutdown, waits or menu drawing here.
-         * Process-owned memory/handles are reclaimed on APT termination. */
+         * The main exit path MUST still call gfxExit to join the GSP
+         * event thread before libctru releases its heap. */
         bool saved=home.saved;
         if(card_safe&&!saved)saved=save_card(card);
         core_note("APT HOME close: card=%d, no GPU/DSP teardown; returning to APT\n",saved);
@@ -585,28 +594,41 @@ int main(void) {
     qsort(games,game_count,sizeof games[0],cmp);
     bios_candidate=find_bios(BIOS);
     if(!bios_candidate&&find_bios(OLD_ROOT "/bios")){old_bios=true;bios_candidate=true;}
-    unsigned selected=0;draw_menu(selected);
+    aptHookCookie selector_hook;
+    aptHook(&selector_hook,selector_apt_hook,NULL);
+    unsigned selected=0;u32 repeat_key=0;u64 repeat_at=0;draw_menu(selected);
     while(aptMainLoop()){
+        bool slider_changed=menu_update_stereo();
+        if(slider_changed||selector_restore){selector_restore=false;draw_menu(selected);}
         hidScanInput();u32 down=hidKeysDown();
         touchPosition t;hidTouchRead(&t);
         if(page==UI_HOME&&(down&KEY_START))break;
         if(settings_input(down,t,false)){
             draw_menu(selected);continue;
         }
-        if(page!=UI_HOME){gspWaitForVBlank();continue;}
+        if(page!=UI_HOME){repeat_key=0;gspWaitForVBlank();continue;}
         if(game_count){
+            u32 nav=hidKeysHeld()&(KEY_DLEFT|KEY_DUP|KEY_DRIGHT|KEY_DDOWN|KEY_L|KEY_R);
+            u64 now=osGetTime();
+            if(nav!=repeat_key){repeat_key=nav;repeat_at=now+300;}
+            else if(nav&&now>=repeat_at){down|=nav;repeat_at=now+130;}
             int delta=0;
             if(down&(KEY_DLEFT|KEY_DUP))delta=-1;
             else if(down&(KEY_DRIGHT|KEY_DDOWN))delta=1;
             else if(down&KEY_L)delta=-5;
             else if(down&KEY_R)delta=5;
             if(delta){unsigned previous=selected;selected=menu_wrap(game_count,selected,delta);menu_animate(games,game_count,previous,selected,delta);}
+            if(aptShouldClose())break;
             if(down&KEY_A){
                 menu_release_covers();
+                menu_disable_stereo();
+                gfxScreenSwapBuffers(GFX_TOP,false);
+                gspWaitForVBlank();
                 consoleInit(GFX_BOTTOM,NULL);
                 play(&games[selected]);
                 if(aptShouldClose())break;
                 if(!aptMainLoop())break;
+                repeat_key=0;
                 page=UI_HOME;draw_menu(selected);
                 // Wait for the game controls to be released.
                 while(aptMainLoop()){
@@ -621,9 +643,15 @@ int main(void) {
     }
     menu_release_covers();
     for(unsigned i=0;i<game_count;i++)free(games[i].name);
-    /* A suspended title can be terminated without graphics rights.
-     * Do not enter gfxExit's VBlank wait on this cancellation path;
-     * libctru's normal application-exit sequence notifies APT. */
-    if(!aptShouldClose())gfxExit();
+    aptUnhook(&selector_hook);
+    /* 1.0 crash: skipping gfxExit leaves gspEventThreadMain alive while
+     * __libctru_exit unmaps the application heap (including its stack).
+     * libctru 2.7.0 gfxExit checks gspHasGpuRight before VBlank and always
+     * calls gspExit, which signals and joins the event thread. Do not
+     * wait for a GPU frame or run PICA shutdown on a cancelled title. */
+    FILE *exit_log=fopen(ROOT "/home-exit.log","w");
+    if(exit_log){fprintf(exit_log,"BunueloPS " BUNUELO_VERSION " closing: apt=%d gpu_right=%d\n",(int)aptShouldClose(),(int)gspHasGpuRight());fflush(exit_log);}
+    gfxExit();
+    if(exit_log){fputs("gfxExit returned; GSP cleanup complete\n",exit_log);fclose(exit_log);}
     return 0;
 }

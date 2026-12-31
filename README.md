@@ -1,18 +1,17 @@
-# BunueloPS 1.0
+# BunueloPS 1.1
 
 PlayStation emulator for Nintendo 3DS, focused on Old 3DS, with ARM dynamic recompilation, PICA200 rendering and a built-in game selection menu.
 
-**Status:** 1.0 release candidate. Performance varies by game.
+**Status:** 1.1 public release. Performance and compatibility vary by game. See the [compatibility list](https://docs.google.com/spreadsheets/d/1a4spGl04Ifa7b6z-9ViKsW8Kles3BkYQWuWRbdsg8Oo/edit).
 
 ## Download and install
 
 <!-- DOWNLOAD_START -->
-[Download BunueloPS.cia](https://github.com/BunueloDEVxd/BunueloPS/releases/download/v1.0/BunueloPS.cia) · [All releases](https://github.com/BunueloDEVxd/BunueloPS/releases)
+[Download BunueloPS.cia](https://github.com/BunueloDEVxd/BunueloPS/releases/download/v1.1/BunueloPS.cia) · [All releases](https://github.com/BunueloDEVxd/BunueloPS/releases)
 
-![Install BunueloPS via FBI QR code](docs/qr.png)
+![Install BunueloPS via FBI QR code](docs/qr-v1.1.png)
 
-The download and QR code work once the CIA has been published in Release v1.0.
-In FBI, select **Remote Install → Scan QR Code**. Wi-Fi and compatible custom firmware are required. If the remote download fails, use the manual installation below.
+In FBI: **Remote Install → Scan QR Code**. Wi-Fi and compatible custom firmware are required.
 <!-- DOWNLOAD_END -->
 
 ### Manual installation
@@ -34,7 +33,10 @@ Back up your saves before installing an update.
 
 - Old 3DS-focused emulation with an ARM dynamic recompiler.
 - PICA200 renderer and configurable frameskip.
-- Game selector with cover art, save states and memory card persistence.
+- Stereoscopic 3D game selector with animated cover carousel, cover cache and continuous navigation.
+- Save states and memory card persistence.
+- Adaptive pitch-preserving AUTO audio mode.
+- Improved HOME suspend/resume and application closing.
 - Optional touch-screen shoulder buttons and audio output.
 - CIA and 3DSX builds.
 
@@ -48,7 +50,7 @@ make -f Makefile.pica all
 make -f Makefile.pica cia MAKEROM=/path/to/makerom
 ```
 
-See [release notes](docs/RELEASE-1.0.md) for changes and [publishing guide](docs/PUBLICAR.md) for GitHub releases.
+See [release notes](docs/RELEASE-1.1.md) for changes and [publishing guide](docs/PUBLICAR.md) for GitHub releases.
 
 ## Licenses and credits
 

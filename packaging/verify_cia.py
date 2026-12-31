@@ -29,7 +29,7 @@ def verify(cia, elf, icon, banner):
     require(meta_off + meta == len(cia), "CIA bounds")
     require(cia[tmd_off:tmd_off+4] == b'\x00\x01\x00\x04', "TMD type")
     require(struct.unpack_from(">Q", cia, tmd_off+0x18c)[0] == TITLE, "TMD title")
-    require(struct.unpack_from(">HH", cia, tmd_off+0x1dc) == (1025, 1), "TMD version and count")
+    require(struct.unpack_from(">HH", cia, tmd_off+0x1dc) == (1028, 1), "TMD version and count")
     require(struct.unpack_from(">Q", cia, tik_off+0x1dc)[0] == TITLE, "ticket title")
     n = cia[off:off+size]
     require(sha(n) == cia[tmd_off+tmd-32:tmd_off+tmd], "TMD content hash")
@@ -90,7 +90,7 @@ def verify(cia, elf, icon, banner):
     require(struct.unpack_from("<I",n,0x23c)[0] == segments[-1][2]-segments[-1][1], "BSS size")
     require(files[".code"] == code, "ELF PT_LOAD byte equivalence")
     require(struct.unpack_from("<I",n,0x21c)[0] == 0x100000, "1 MiB stack")
-    print(f"CIA structure, TMD/NCCH/ExeFS hashes, ELF load bytes, BSS/stack, banner/icon: PASS; Title ID {TITLE:016X}; version 1.0.1")
+    print(f"CIA structure, TMD/NCCH/ExeFS hashes, ELF load bytes, BSS/stack, banner/icon: PASS; Title ID {TITLE:016X}; version 1028 (1.1)")
     print("Not validated: installation, firmware signatures, HOME banner playback, JIT/DSP on physical console.")
 
 if __name__=="__main__":

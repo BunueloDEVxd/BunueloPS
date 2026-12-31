@@ -9,22 +9,29 @@
 #include "cover_pbp.h"
 static uint16_t top[400*240+32],bottom[320*240+32],last[400*240];
 static unsigned swaps;
+static uint16_t right[400*240+32];
+static float slider;
+static bool stereo_enabled;
+void gfxSet3D(bool enable){stereo_enabled=enable;}
+float osGet3DSliderState(void){return slider;}
+static bool close_animation;
+bool aptMainLoop(void){return !close_animation;}
 uint8_t *gfxGetFramebuffer(int screen,int side,void *w,void *h){
-    (void)side;(void)w;(void)h;return (uint8_t *)(screen==0?top:bottom);
+    (void)w;(void)h;return (uint8_t *)(screen==0?(side==3?right:top):bottom);
 }
 void gfxFlushBuffers(void){}
-void gfxScreenSwapBuffers(int screen,bool stereo){assert(screen==0&&!stereo);swaps++;}
+void gfxScreenSwapBuffers(int screen,bool stereo){assert(screen==0&&stereo==stereo_enabled);swaps++;}
 void gspWaitForVBlank(void){}
 uint16_t *cover_load_pbp(const char *path){(void)path;return NULL;}
 uint16_t *cover_load_png(const char *path){(void)path;return NULL;}
 uint16_t *cover_load_jpeg(const char *path){(void)path;return NULL;}
 static void guards(void){
     for(unsigned i=0;i<32;i++){
-        assert(top[400*240+i]==0xdead);assert(bottom[320*240+i]==0xdead);
+        assert(top[400*240+i]==0xdead);assert(right[400*240+i]==0xdead);assert(bottom[320*240+i]==0xdead);
     }
 }
 int main(void){
-    for(unsigned i=0;i<32;i++){top[400*240+i]=bottom[320*240+i]=0xdead;}
+    for(unsigned i=0;i<32;i++){right[400*240+i]=top[400*240+i]=bottom[320*240+i]=0xdead;}
     Game games[]={{"Test A.cue",0},{"Test B.cue",0},{"Test C.cue",0},{"Test D.cue",0},{"Test E.cue",0},{"Test F.cue",0}};
     menu_draw_bottom(false,"AUTO","VARIABLE",true);guards();
     assert(bottom[menu_fb_index(70,82)]!=0);
@@ -73,7 +80,48 @@ int main(void){
     const uint16_t colors[]={0xf800,0x07e0,0x001f};
     for(unsigned i=0;i<3;i++){FILE *f=fopen(paths[i],"wb");assert(f);for(unsigned j=0;j<128*128;j++)assert(fwrite(&colors[i],2,1,f)==1);fclose(f);}
     for(unsigned i=0;i<3;i++){menu_draw_top(games,3,i);assert(top[menu_fb_index(200,100)]==colors[i]);guards();}
-    menu_release_covers();for(unsigned i=0;i<3;i++)remove(paths[i]);rmdir("sdmc:/cover");rmdir("sdmc:");
+    slider=1;assert(menu_update_stereo());assert(menu_stereo_active());
+    menu_draw_top(games,3,0);guards();
+    assert(top[menu_fb_index(136+4,100)]!=colors[0]);
+    assert(right[menu_fb_index(136+4,100)]==colors[0]);
+    assert(top[menu_fb_index(136+120,100)]==colors[0]);
+    assert(right[menu_fb_index(136+120,100)]!=colors[0]);
+    menu_animate(games,3,0,1,1);memcpy(last,top,sizeof last);
+    menu_draw_top(games,3,1);assert(!memcmp(last,top,sizeof last));guards();
+    slider=0;assert(menu_update_stereo());assert(!menu_stereo_active());
+    slider=1;assert(menu_update_stereo());menu_disable_stereo();assert(!menu_stereo_active());
+    close_animation=true;unsigned before_close=swaps;
+    menu_animate(games,3,0,1,1);assert(swaps==before_close);close_animation=false;
+    puts("Stereo: eye separation, clipping, carousel, slider-off and APT cancellation PASS");
+    assert(menu_cover_directory_scans()==6);
+    menu_release_covers();for(unsigned i=0;i<3;i++)remove(paths[i]);
+    Game many[64];char names[64][32],path[128];
+    for(unsigned i=0;i<64;i++){
+        snprintf(names[i],sizeof names[i],"Game %03u.cue",i);
+        many[i]=(Game){names[i],0};
+        snprintf(path,sizeof path,"sdmc:/cover/Game %03u.bin",i);
+        FILE *f=fopen(path,"wb");assert(f);
+        const uint16_t color=0x1000+i;
+        for(unsigned j=0;j<128*128;j++)assert(fwrite(&color,2,1,f)==1);
+        fclose(f);
+    }
+    for(unsigned i=0;i<64;i++){
+        menu_draw_top(many,64,i);guards();
+        assert(top[menu_fb_index(200,100)]==0x1000+i);
+    }
+    assert(menu_cover_directory_scans()==6);
+    for(unsigned i=64;i>0;i--){
+        menu_draw_top(many,64,i-1);guards();
+        assert(top[menu_fb_index(200,100)]==0x1000+i-1);
+    }
+    assert(menu_cover_directory_scans()==6);
+    // Returning to a recent cover should still use the decoded LRU image.
+    remove("sdmc:/cover/Game 001.bin");
+    menu_draw_top(many,64,1);assert(top[menu_fb_index(200,100)]==0x1001);
+    puts("64 games forward/back: 6 directory scans total, decoded LRU hit PASS");
+    menu_release_covers();
+    for(unsigned i=0;i<64;i++){snprintf(path,sizeof path,"sdmc:/cover/Game %03u.bin",i);remove(path);}
+    rmdir("sdmc:/cover");rmdir("sdmc:");
     puts("Three separate covers from singular /cover, exact and normalized PASS");
     puts("RGB565: guard words intact, 9-step animations end at exact stationary image PASS");
 }

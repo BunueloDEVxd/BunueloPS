@@ -27,7 +27,7 @@ static unsigned match(const int16_t *tail,const int16_t *look){
     return best;
 }
 bool audio_stretch_render(AudioStretch *s,AudioRing *r,int16_t *out,unsigned frames,float ratio){
-    if(!out||!frames||frames%STRETCH_HOP||frames>2048||!(ratio>=0.45f&&ratio<=1.06f))return false;
+    if(!out||!frames||frames%STRETCH_HOP||frames>2048||!(ratio>=0.25f&&ratio<=1.06f))return false;
     uint32_t step=(uint32_t)(ratio*STRETCH_HOP*65536.0f+0.5f);
     unsigned hops=frames/STRETCH_HOP;
     unsigned advance_max=(step+65535u)>>16;

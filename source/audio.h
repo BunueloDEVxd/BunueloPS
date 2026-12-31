@@ -5,10 +5,10 @@
 #include <stdint.h>
 #include <stddef.h>
 typedef struct{
-    uint64_t received,dropped;
-    unsigned underruns,buffered,rate,ratio_pct;
+    uint64_t received,dropped,stretch_ticks;
+    unsigned underruns,buffered,rate,ratio_pct,stretch_blocks;
 } AudioStats;
-typedef enum { AUDIO_TONE=0, AUDIO_FIXED=1, AUDIO_VARIABLE=2 } AudioMode;
+typedef enum { AUDIO_TONE=0, AUDIO_FIXED=1, AUDIO_VARIABLE=2, AUDIO_AUTO=3 } AudioMode;
 bool audio_start(double rate,AudioMode mode);
 void audio_stop(void);
 void audio_suspend(void);

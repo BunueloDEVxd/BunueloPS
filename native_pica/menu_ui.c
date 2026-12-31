@@ -17,8 +17,18 @@
 #define VERSION 0x4e4f
 extern const uint16_t selector_bg[];
 typedef struct { unsigned w; uint16_t *pixels; } Surface;
-typedef struct { int index; uint16_t *pixels; bool attempted; } Cover;
-static Cover cache[10]={{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0},{-1,0,0}};
+#define COVER_CACHE_SIZE 24
+#define ART_INDEX_LIMIT 2048
+typedef struct { int index; uint16_t *pixels; unsigned age; } Cover;
+static Cover cache[COVER_CACHE_SIZE];
+static unsigned cache_age;
+typedef struct { char *name; unsigned dir; } ArtEntry;
+static ArtEntry art_index[ART_INDEX_LIMIT];
+static unsigned art_count,art_scans;
+static bool art_index_ready,art_index_complete;
+static uint16_t *rotated_bg;
+static const char *art_dirs[]={"sdmc:/3ds/BunueloPS/covers","sdmc:/3ds/BunueloPS/cover","sdmc:/3ds/OldPSX/covers","sdmc:/3ds/OldPSX/cover","sdmc:/cover","sdmc:/covers"};
+
 static inline uint16_t shade(uint16_t c,unsigned a){
     return (((c>>11)*a/256)<<11)|((((c>>5)&63)*a/256)<<5)|((c&31)*a/256);
 }
@@ -31,7 +41,13 @@ static inline void pixel(Surface s,int x,int y,uint16_t c){
     pixel_raw(s,x,y,y%3==2?shade(c,192):c);
 }
 static void rect(Surface s,int x,int y,int w,int h,uint16_t c){
-    for(int yy=y;yy<y+h;yy++)for(int xx=x;xx<x+w;xx++)pixel(s,xx,yy,c);
+    if(!s.pixels||w<=0||h<=0)return;
+    int x0=x<0?0:x,y0=y<0?0:y,x1=x+w,y1=y+h;
+    if(x1>(int)s.w)x1=s.w;
+    if(y1>240)y1=240;
+    uint16_t dim=shade(c,192);
+    for(int xx=x0;xx<x1;xx++)for(int yy=y0;yy<y1;yy++)
+        s.pixels[menu_fb_index(xx,yy)]=yy%3==2?dim:c;
 }
 static void border(Surface s,int x,int y,int w,int h,int thickness,uint16_t c){
     rect(s,x,y,w,thickness,c);rect(s,x,y+h-thickness,w,thickness,c);
@@ -85,8 +101,12 @@ static void fit_name(char *dest,size_t capacity,const char *name,unsigned maxcha
     }*d=0;
 }
 void menu_release_covers(void){
-    for(unsigned i=0;i<10;i++){free(cache[i].pixels);cache[i]=(Cover){-1,NULL,false};}
+    for(unsigned i=0;i<COVER_CACHE_SIZE;i++){free(cache[i].pixels);cache[i]=(Cover){0,NULL,0};}
+    for(unsigned i=0;i<art_count;i++)free(art_index[i].name);
+    art_count=cache_age=art_scans=0;art_index_ready=art_index_complete=false;
+    free(rotated_bg);rotated_bg=NULL;
 }
+unsigned menu_cover_directory_scans(void){return art_scans;}
 static bool english;
 void menu_set_language(bool value){english=value;}
 static const char *tr(const char *es,const char *en){return english?en:es;}
@@ -102,13 +122,13 @@ static uint16_t *load_art(const char *path){
     }
     fclose(f);return p;
 }
-static uint16_t *find_art(const char *name){
-    const char *dirs[]={"sdmc:/3ds/BunueloPS/covers","sdmc:/3ds/BunueloPS/cover","sdmc:/3ds/OldPSX/covers","sdmc:/3ds/OldPSX/cover","sdmc:/cover","sdmc:/covers"};
+static uint16_t *find_art_slow(const char *name){
+    const char **dirs=art_dirs;
     char path[1024],match[1024];
     for(unsigned exact=1;;exact--){
         unsigned matches=0;
-        for(unsigned d=0;d<sizeof dirs/sizeof dirs[0];d++){
-            DIR *dir=opendir(dirs[d]);if(!dir)continue;
+        for(unsigned d=0;d<sizeof art_dirs/sizeof art_dirs[0];d++){
+            art_scans++;DIR *dir=opendir(dirs[d]);if(!dir)continue;
             struct dirent *e;
             while((e=readdir(dir))){
                 const char *ext=strrchr(e->d_name,'.');
@@ -123,33 +143,72 @@ static uint16_t *find_art(const char *name){
         if(!exact)return matches==1?load_art(match):NULL;
     }
 }
-static void load_visible(const Game *games,const int *slots,unsigned nslots){
-    for(unsigned i=0;i<10;i++){
-        bool keep=false;
-        for(unsigned j=0;j<nslots;j++)if(cache[i].index>=0&&cache[i].index==slots[j])keep=true;
-        if(!keep){free(cache[i].pixels);cache[i]=(Cover){-1,NULL,false};}
+static bool art_supported(const char *name){
+    const char *e=strrchr(name,'.');
+    return e&&(!strcasecmp(e,".png")||!strcasecmp(e,".jpg")||!strcasecmp(e,".jpeg")||!strcasecmp(e,".bin"));
+}
+static void build_art_index(void){
+    if(art_index_ready)return;
+    art_index_ready=art_index_complete=true;
+    for(unsigned d=0;d<sizeof art_dirs/sizeof art_dirs[0];d++){
+        art_scans++;
+        DIR *dir=opendir(art_dirs[d]);if(!dir)continue;
+        struct dirent *e;
+        while((e=readdir(dir))){
+            if(!art_supported(e->d_name))continue;
+            if(art_count==ART_INDEX_LIMIT){art_index_complete=false;break;}
+            char *name=strdup(e->d_name);
+            if(!name){art_index_complete=false;break;}
+            art_index[art_count++]=(ArtEntry){name,d};
+        }
+        closedir(dir);if(!art_index_complete)break;
     }
+}
+static uint16_t *find_art(const char *name){
+    build_art_index();
+    /* Preserve original matching semantics if the bounded index is incomplete. */
+    if(!art_index_complete)return find_art_slow(name);
+    char path[1024],match[1024];unsigned matches=0;
+    for(unsigned exact=1;;exact--){
+        for(unsigned i=0;i<art_count;i++){
+            if(!cover_match(name,art_index[i].name,exact))continue;
+            int n=snprintf(path,sizeof path,"%s/%s",art_dirs[art_index[i].dir],art_index[i].name);
+            if(n<0||n>=(int)sizeof path)continue;
+            if(exact){uint16_t *p=load_art(path);if(p)return p;}
+            else {matches++;memcpy(match,path,n+1);}
+        }
+        if(!exact)return matches==1?load_art(match):NULL;
+    }
+}
+static bool pinned(int index,const int *slots,unsigned nslots){
+    for(unsigned j=0;j<nslots;j++)if(index==slots[j])return true;
+    return false;
+}
+static void load_visible(const Game *games,const int *slots,unsigned nslots){
+    // LRU keeps nearby and recently viewed art, including negative lookups.
     for(unsigned j=0;j<nslots;j++){
         if(slots[j]<0)continue;
-        int free_idx=-1;bool found=false;
-        for(unsigned i=0;i<10;i++){
-            if(cache[i].index==slots[j])found=true;
-            if(cache[i].index<0)free_idx=i;
+        int victim=-1;bool found=false;
+        for(unsigned i=0;i<COVER_CACHE_SIZE;i++){
+            if(cache[i].age&&cache[i].index==slots[j]){cache[i].age=++cache_age;found=true;break;}
+            if(!cache[i].age){victim=i;continue;}
+            if(pinned(cache[i].index,slots,nslots))continue;
+            if(victim<0||(cache[victim].age&&cache[i].age<cache[victim].age))victim=i;
         }
-        if(found||free_idx<0)continue;
-        Cover *c=&cache[free_idx];c->index=slots[j];c->attempted=true;
+        if(found||victim<0)continue;
+        Cover *c=&cache[victim];free(c->pixels);
+        *c=(Cover){slots[j],NULL,++cache_age};
         const char *name=games[c->index].name,*ext=strrchr(name,'.');
-        char path[1024];
-        int r;
         c->pixels=find_art(name);
-        if(!c->pixels && ext && !strcasecmp(ext,".pbp")){
-            r=snprintf(path,sizeof path,"sdmc:/3ds/%s/games/%s",games[c->index].old?"OldPSX":"BunueloPS",name);
+        if(!c->pixels&&ext&&!strcasecmp(ext,".pbp")){
+            char path[1024];
+            int r=snprintf(path,sizeof path,"sdmc:/3ds/%s/games/%s",games[c->index].old?"OldPSX":"BunueloPS",name);
             if(r>=0&&r<(int)sizeof path)c->pixels=cover_load_pbp(path);
         }
     }
 }
 static const uint16_t *cover_at(int index){
-    for(unsigned i=0;i<10;i++)if(cache[i].index==index)return cache[i].pixels;
+    for(unsigned i=0;i<COVER_CACHE_SIZE;i++)if(cache[i].age&&cache[i].index==index)return cache[i].pixels;
     return NULL;
 }
 static void cover(Surface s,int x,int y,int size,int idx,bool chosen){
@@ -157,8 +216,15 @@ static void cover(Surface s,int x,int y,int size,int idx,bool chosen){
     const uint16_t *p=cover_at(idx);
     panel(s,x,y,size,size,chosen);
     if(p){
-        for(int yy=2;yy<size-2;yy++)for(int xx=2;xx<size-2;xx++)
-            pixel(s,x+xx,y+yy,p[((yy-2)*128/(size-4))*128+(xx-2)*128/(size-4)]);
+        unsigned scale[128];
+        for(int i=2;i<size-2;i++)scale[i]=(i-2)*128/(size-4);
+        for(int xx=2;xx<size-2;xx++){
+            if(x+xx<0||x+xx>=400)continue;
+            for(int yy=2;yy<size-2;yy++){
+                uint16_t color=p[scale[yy]*128+scale[xx]];
+                pixel(s,x+xx,y+yy,color);
+            }
+        }
     } else {
         label(s,x+size/2,y+size/2-7,tr("CARÁTULA","COVER"),&f10,TEXT,true);
     }
@@ -176,12 +242,35 @@ static void cover(Surface s,int x,int y,int size,int idx,bool chosen){
 /* Positions are center, left, right, outer left/right. */
 typedef struct { int x,y,size; } CardRect;
 static const CardRect positions[5]={{136,38,128},{48,62,80},{272,62,80},{-40,62,80},{360,62,80}};
-static Surface top_surface(void){
-    return (Surface){400,(uint16_t*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL)};
+/* Both eye images are rendered only when the physical slider is raised.
+ * Quantized disparity avoids redrawing an idle menu on tiny ADC fluctuations. */
+static unsigned stereo_level;
+bool menu_update_stereo(void){
+    float v=osGet3DSliderState();
+    unsigned next=!(v>0.0f)?0:v>=1.0f?8:(unsigned)(v*8.0f+0.5f);
+    if(next==stereo_level)return false;
+    stereo_level=next;gfxSet3D(next!=0);return true;
+}
+void menu_disable_stereo(void){stereo_level=0;gfxSet3D(false);}
+bool menu_stereo_active(void){return stereo_level!=0;}
+static int eye_offset(unsigned eye,int size){
+    /* Foreground cards converge toward the viewer; title and background stay flat.
+     * Size tracks depth continuously during carousel animation. */
+    int shift=(int)stereo_level*(size-56)/72;
+    return eye==0?shift:-shift;
+}
+static Surface top_surface(unsigned eye){
+    return (Surface){400,(uint16_t*)gfxGetFramebuffer(GFX_TOP,eye?GFX_RIGHT:GFX_LEFT,NULL,NULL)};
 }
 static void background(Surface s){
     if(!s.pixels)return;
-    for(int x=0;x<400;x++)for(int y=0;y<240;y++)
+    if(!rotated_bg){
+        rotated_bg=malloc(400*240*sizeof(uint16_t));
+        if(rotated_bg)for(int x=0;x<400;x++)for(int y=0;y<240;y++)
+            rotated_bg[menu_fb_index(x,y)]=selector_bg[y*400+x];
+    }
+    if(rotated_bg)memcpy(s.pixels,rotated_bg,400*240*sizeof(uint16_t));
+    else for(int x=0;x<400;x++)for(int y=0;y<240;y++)
         s.pixels[menu_fb_index(x,y)]=selector_bg[y*400+x];
 }
 static void top_labels(Surface s,const Game *games,unsigned count,unsigned selected){
@@ -198,15 +287,16 @@ static void top_labels(Surface s,const Game *games,unsigned count,unsigned selec
     label(s,200,3,"BuñueloPS",&f14,TEXT,true);
 }
 void menu_draw_top(const Game *games,unsigned count,unsigned selected){
-    Surface s=top_surface();if(!s.pixels)return;
-    background(s);
-    if(count){
-        int slots[5];menu_slots(count,selected,slots);load_visible(games,slots,5);
-        for(int i=4;i>=0;i--){
-            CardRect r=positions[i];cover(s,r.x,r.y,r.size,slots[i],i==0);
+    int slots[5];
+    if(count){menu_slots(count,selected,slots);load_visible(games,slots,5);}
+    for(unsigned eye=0;eye<(stereo_level?2u:1u);eye++){
+        Surface s=top_surface(eye);if(!s.pixels)continue;
+        background(s);
+        if(count)for(int i=4;i>=0;i--){
+            CardRect r=positions[i];cover(s,r.x+eye_offset(eye,r.size),r.y,r.size,slots[i],i==0);
         }
+        top_labels(s,games,count,selected);
     }
-    top_labels(s,games,count,selected);
 }
 static int slot_of(const int slots[5],int idx){
     for(int i=0;i<5;i++)if(slots[i]==idx)return i;
@@ -220,7 +310,10 @@ void menu_animate(const Game *games,unsigned count,unsigned previous,unsigned se
     /* Nine display steps ~150ms at 60Hz, CPU only in the selector. */
     for(unsigned frame=1;frame<=9;frame++){
         unsigned t=frame*256/9;
-        Surface s=top_surface();if(!s.pixels)break;
+        if(!aptMainLoop())return; /* HOME/close must also work during animation. */
+        menu_update_stereo();
+        for(unsigned eye=0;eye<(stereo_level?2u:1u);eye++){
+        Surface s=top_surface(eye);if(!s.pixels)continue;
         background(s);
         // Draw sides first, selected card last so overlaps look natural.
         int center=t<128?(int)previous:(int)selected;
@@ -236,13 +329,18 @@ void menu_animate(const Game *games,unsigned count,unsigned previous,unsigned se
                 if(t<128){b=(CardRect){direction>0?-120:440,62,80};}
                 else {a=(CardRect){direction>0?440:-120,62,80};}
                 unsigned local=t<128?t*2:(t-128)*2;
-                cover(s,menu_lerp(a.x,b.x,local),menu_lerp(a.y,b.y,local),menu_lerp(a.size,b.size,local),idx,idx==center);
-            }else cover(s,menu_lerp(a.x,b.x,t),menu_lerp(a.y,b.y,t),menu_lerp(a.size,b.size,t),idx,idx==center);
+                int size=menu_lerp(a.size,b.size,local);
+                cover(s,menu_lerp(a.x,b.x,local)+eye_offset(eye,size),menu_lerp(a.y,b.y,local),size,idx,idx==center);
+            }else {
+                int size=menu_lerp(a.size,b.size,t);
+                cover(s,menu_lerp(a.x,b.x,t)+eye_offset(eye,size),menu_lerp(a.y,b.y,t),size,idx,idx==center);
+            }
         }
         top_labels(s,games,count,t<128?previous:selected);
-        gfxFlushBuffers();gfxScreenSwapBuffers(GFX_TOP,false);gspWaitForVBlank();
+        }
+        gfxFlushBuffers();gfxScreenSwapBuffers(GFX_TOP,menu_stereo_active());gspWaitForVBlank();
     }
-    load_visible(games,next,5); // release outgoing cover art
+    load_visible(games,next,5); // retain recent art for reverse navigation
 }
 void menu_draw_bottom(bool settings,const char *frameskip,const char *audio,bool bios){
     Surface s={320,(uint16_t*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL)};
@@ -296,7 +394,7 @@ void menu_draw_page(int page,const UiConfig *c,int mapping,bool in_game){
         row_item(s,6,206,308,30,tr("Asignar botones","Map buttons"),">");
     }else if(page==UI_AUDIO){
         heading(s,"Audio");
-        row_item(s,6,46,308,36,tr("Modo","Mode"),c->mode==0?tr("Tono","Pitch"):c->mode==1?tr("Fijo","Fixed"):"Variable");
+        row_item(s,6,46,308,36,tr("Modo","Mode"),c->mode==0?tr("Tono","Pitch"):c->mode==1?tr("Fijo","Fixed"):c->mode==2?"Variable":"AUTO");
         label(s,14,102,tr("Volumen","Volume"),&f13,TEXT,false);
         button(s,122,92,44,36,"-",&f20,false);snprintf(value,sizeof value,"%u%%",c->volume);
         button(s,170,92,96,36,value,&f15,false);button(s,270,92,44,36,"+",&f20,false);

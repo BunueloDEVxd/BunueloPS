@@ -138,6 +138,8 @@ test: build/pica_stress.exe build/raw_stress.exe build/flat_stress.exe $(BLEND_T
 	build/audio_buffer_test
 	cc -std=c11 -O2 -Wall -Wextra -Werror -Isource tests/audio_stretch_test.c source/audio_stretch.c source/audio_buffer.c -o build/audio_stretch_test
 	build/audio_stretch_test
+	cc -std=c11 -O2 -Wall -Wextra -Werror -Itests/mock_ndsp -Isource -I$(CORE)/deps/libretro-common/include tests/audio_ndsp_test.c source/audio.c source/audio_stretch.c source/audio_buffer.c -o build/audio_ndsp_test
+	build/audio_ndsp_test
 	cd build && ./smoke demo.exe && ./smoke demo.iso && ./smoke demo.cue
 	cd build && BUNUELO_HLE=1 BUNUELO_LEGACY_GPU=1 ./smoke demo.cue
 	cd build && BUNUELO_MOTION=1 ./smoke motion.cue

@@ -1,0 +1,48 @@
+DEVKITPRO ?= /opt/devkitpro
+DEVKITARM ?= $(DEVKITPRO)/devkitARM
+export DEVKITPRO DEVKITARM
+CROSS := $(DEVKITARM)/bin/arm-none-eabi-
+BD := build-pica
+APP := BunueloPS
+CORE := third_party/psx3d_core
+ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mfpu=vfp -mtp=soft -marm
+INC := -Inative_pica -Isource -I$(CORE)/deps/libretro-common/include -I$(DEVKITPRO)/libctru/include -I$(DEVKITPRO)/portlibs/3ds/include/libpng16 -I$(DEVKITPRO)/portlibs/3ds/include
+EXPORTS := pica_init pica_exit pica_game_begin pica_game_end pica_flush_vertices pica_frame_started pica_frame_ended pica_state_lost pica_prepare_present pica_picture pica_stats pica_open_frame pica_async pica_double_buffer pica_display_changed pica_guard_take pica_guard_ticks_take pica_debug pica_guard_checkpoint pica_rgb24_active psx3d_skip bunuelo_native_diag bunuelo_jit_prepare bunuelo_jit_release bunuelo_card_write_count psx3d_prof_on psx3d_prof_t psx3d_prof_c psx3d_irq_t psx3d_irq_c bunuelo_cache_ticks bunuelo_cache_calls bunuelo_cd_ticks bunuelo_cd_calls bunuelo_cd_cache_stats bunuelo_spu_unit_n bunuelo_spu_nointerp_n bunuelo_spu_phase_n bunuelo_gte_prof
+OBJS := $(addprefix $(BD)/,main.o menu_ui.o cover_pbp.o selector_bg.o native_video.o core.o audio.o audio_buffer.o audio_stretch.o pica_tile.o pica_shbin.o)
+.PHONY: all core
+all: $(BD)/$(APP).3dsx
+core:
+	$(MAKE) -C $(CORE) -f Makefile.libretro platform=ctr CTR_GPU=pica DYNAREC=ari64 NDRC_THREAD=0 USE_ASYNC_GPU=0 USE_ASYNC_SPU=0 USE_ASYNC_CDROM=0 PICA_LAYOUT_CFLAGS=-DPICA_LAYOUT_SPLIT EXTRA_EXTERN_SYMS="$(EXPORTS)" -j4
+$(BD):
+	mkdir -p $@
+$(BD)/%.o: native_pica/%.c | $(BD)
+	$(CROSS)gcc $(ARCH) -D__3DS__ -std=gnu11 -O2 -Wall -Wextra -ffunction-sections -fdata-sections $(INC) -c $< -o $@
+$(BD)/%.o: source/%.c | $(BD)
+	$(CROSS)gcc $(ARCH) -D__3DS__ -std=gnu11 -O2 -Wall -Wextra -ffunction-sections -fdata-sections $(INC) -c $< -o $@
+$(BD)/selector_bg.o: native_pica/fondo_selector.bin | $(BD)
+	printf '.section .rodata\n.balign 4\n.global selector_bg\nselector_bg:\n.incbin "$<"\n.section .note.GNU-stack,"",%%progbits\n' > $(BD)/selector_bg.S
+	$(CROSS)gcc $(ARCH) -c $(BD)/selector_bg.S -o $@
+$(BD)/menu_ui.o: native_pica/menu_font.h native_pica/menu_ui.h native_pica/cover_pbp.h
+$(BD)/main.o: native_pica/menu_ui.h native_pica/save_io.h native_pica/native_video.h $(CORE)/plugins/gpulib/psx3d_frameskip.h $(CORE)/libpcsxcore/psx3d_prof.h $(CORE)/libpcsxcore/bunuelo_gte_profile.h
+$(BD)/native_video.o: native_pica/native_video.h
+$(BD)/pica.shbin: native_pica/pica.v.pica | $(BD)
+	$(DEVKITPRO)/tools/bin/picasso -o $@ $<
+$(BD)/pica_shbin.o: $(BD)/pica.shbin
+	printf '.section .rodata\n.balign 4\n.global pica_shbin\npica_shbin:\n.incbin "$<"\n.global pica_shbin_size\n.balign 4\npica_shbin_size:\n.word %s\n' "$$(wc -c < $<)" > $(BD)/shader.S
+	$(CROSS)gcc $(ARCH) -c $(BD)/shader.S -o $@
+$(BD)/$(APP).elf: $(OBJS) core
+	$(CROSS)g++ $(ARCH) -specs=3dsx.specs -Wl,--gc-sections,-Map,$(BD)/$(APP).map $(OBJS) $(CORE)/pcsx_rearmed_libretro_ctr.a -L$(DEVKITPRO)/libctru/lib -L$(DEVKITPRO)/portlibs/3ds/lib -lpng -ljpeg -lz -lcitro2d -lcitro3d -lctru -lm -o $@
+$(BD)/$(APP).smdh: native_pica/assets/BPS_icon.png | $(BD)
+	$(DEVKITPRO)/tools/bin/smdhtool --create "$(APP)" "PlayStation emulator for Nintendo 3DS" "BunueloPS / PSX3D contributors" $< $@
+$(BD)/$(APP).3dsx: $(BD)/$(APP).elf $(BD)/$(APP).smdh
+	$(DEVKITPRO)/tools/bin/3dsxtool $< $@ --smdh=$(BD)/$(APP).smdh
+
+# Installed-title candidate. MakeROM 0.19.0, Project_CTR test target.
+# The normal 3DSX build deliberately does not depend on this tool.
+MAKEROM ?= makerom
+.PHONY: cia
+cia: $(BD)/$(APP).cia
+$(BD)/$(APP).cia: $(BD)/$(APP).elf $(BD)/$(APP).smdh packaging/BunueloPS.rsf native_pica/assets/BPS_banner.bin
+	@command -v "$(MAKEROM)" >/dev/null || { echo "MakeROM required (Project_CTR), set MAKEROM=/path/to/makerom" >&2; exit 1; }
+	"$(MAKEROM)" -f cia -target t -o $@ -elf $(BD)/$(APP).elf -rsf packaging/BunueloPS.rsf -icon $(BD)/$(APP).smdh -banner native_pica/assets/BPS_banner.bin -ver 1025
+	python3 packaging/verify_cia.py $@ $(BD)/$(APP).elf $(BD)/$(APP).smdh native_pica/assets/BPS_banner.bin

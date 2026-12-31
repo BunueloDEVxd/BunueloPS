@@ -1,0 +1,5 @@
+{
+   global: retro_*; bunuelo_gpu_pica_rect_set; bunuelo_gpu_pica_sprite_set; bunuelo_gpu_async_active; bunuelo_gpu_barrier; bunuelo_gpu_worker_take; bunuelo_gpu_fast_div_set; bunuelo_gpu_set_quality; bunuelo_gpu_stats_take; bunuelo_gpu_cache_set; bunuelo_gpu_cache_take; bunuelo_gpu_palette_enable; bunuelo_gpu_flat_fill_test; bunuelo_gpu_flat_fill_calls; bunuelo_gpu_raw4_test; bunuelo_gpu_raw4_calls;
+   local: *;
+};
+

@@ -1968,7 +1968,7 @@ static void c2op_prologue(struct compile_state *st, u_int op, int i,
   emit_movimm(op, 0);
   emit_far_call(pcnt_gte_start);
 #elif defined(_3DS)
-  c2op_profile_call(op,bunuelo_gte_start);
+  if (bunuelo_gte_emit_profile) c2op_profile_call(op,bunuelo_gte_start);
 #endif
   emit_addimm(FP, (u_char *)&psxRegs.CP2D.r[0] - (u_char *)&dynarec_local, 0); // cop2 regs
 }
@@ -1979,7 +1979,7 @@ static void c2op_epilogue(u_int op,u_int reglist)
   emit_movimm(op,0);
   emit_far_call(pcnt_gte_end);
 #elif defined(_3DS)
-  c2op_profile_call(op,bunuelo_gte_end);
+  if (bunuelo_gte_emit_profile) c2op_profile_call(op,bunuelo_gte_end);
 #endif
   restore_regs_all(reglist);
 }

@@ -46,7 +46,19 @@ void native_video_checkpoint(void){if(active)end_frame();}
 void native_video_suspend(void){
     if(!active)return;
     end_frame();
-    C3D_FrameSync();
+    /* Citro3D APT suspend hook runs next and waits for the GX queue.
+     * Do not wait for two VBlanks during APT transition. */
+}
+/* APT cancellation after completed suspend: queue already drained by
+ * Citro3D hook. Detach its queue callback while GSP service is still alive.
+ * No render submission, pica_exit, C2D draw or VBlank wait. */
+void native_video_cancel_suspended(void){
+    if(!c3d)return;
+    pica_open_frame=NULL;pica_guard_checkpoint=NULL;
+    core_note("APT HOME cancel: C3D_Fini begin\n");core_log_flush();
+    C3D_Fini();
+    c3d=active=opened=false;
+    core_note("APT HOME cancel: C3D_Fini returned\n");core_log_flush();
 }
 /* Called after aptMainLoop returns: GSP rights and Citro3D state restored. */
 void native_video_resume(void){
@@ -56,7 +68,6 @@ void native_video_resume(void){
 }
 static void drain(void){
     end_frame();
-    C3D_FrameBegin(0);C3D_FrameEnd(0);
     if(C3D_FrameBegin(0))C3D_FrameEnd(0);
     C3D_FrameSync();
 }

@@ -1,4 +1,4 @@
-/* Verify the table and the exact quotient model of both ARM RTPT paths. */
+/* Verify the table and the exact quotient model of both ARM RTPT and RTPS paths. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -56,5 +56,5 @@ int main(void)
         unsigned err=((128u-seed*d)>>8)&0x1ffff;
         assert(bps_gte_recip[d-0x8000]==(seed*err+128)>>8);
     }
-    printf("RTPT reciprocal: 32768 entries, %u quotient cases PASS\n",checked);
+    printf("RTPT/RTPS reciprocal: 32768 entries, %u quotient cases PASS\n",checked);
 }

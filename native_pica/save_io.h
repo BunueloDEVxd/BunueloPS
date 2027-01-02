@@ -57,3 +57,14 @@ static inline bool save_state_read_backup(const char *path,void *data,size_t n){
     if(save_state_read(path,data,n))return true;
     return snprintf(bak,sizeof bak,"%s.bak",path)<(int)sizeof bak&&save_state_read(bak,data,n);
 }
+
+/* Lifecycle persistence: no re-writing a verified primary at pause/exit
+ * when the core's card write generation has not changed. State load and
+ * failed writes invalidate it. New or recovered cards must be written. */
+typedef struct { unsigned generation; bool primary; } CardPersist;
+static inline bool card_needs_write(const CardPersist *p,unsigned gen){
+    return !p->primary||p->generation!=gen;
+}
+static inline void card_persist_result(CardPersist *p,unsigned gen,bool ok){
+    p->primary=ok;if(ok)p->generation=gen;
+}

@@ -36,6 +36,18 @@ unsigned psx3d_spu_worker_ticks, psx3d_spu_worker_items;
 #define log_io(...)
 
 struct psx_gpu gpu;
+/* DEV only: completed GPU read DMA requests and the most recent C0 rectangle. */
+static unsigned bps_trace_read;
+static uint32_t bps_read_trace[8];
+void bunuelo_gpu_read_trace_reset(int enabled)
+{
+  bps_trace_read=enabled;
+  memset(bps_read_trace,0,sizeof bps_read_trace);
+}
+void bunuelo_gpu_read_trace_get(uint32_t out[8])
+{
+  memcpy(out,bps_read_trace,sizeof bps_read_trace);
+}
 int psx3d_skipgate = 1; // named diagnostic A/B: recompute at E3 boundaries
 
 static noinline int PICA_HOT(do_cmd_buffer) do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count,
@@ -662,6 +674,11 @@ static noinline void start_vram_transfer(struct psx_gpu *gpu, uint32_t pos_word,
   gpu->dma.offset = 0;
   gpu->dma.is_read = is_read;
   gpu->dma_start = gpu->dma;
+  if (is_read && bps_trace_read) {
+    bps_read_trace[0]++;
+    bps_read_trace[1]=gpu->dma.x | (gpu->dma.y<<16);
+    bps_read_trace[2]=gpu->dma.w | (gpu->dma.h<<16);
+  }
   pica_settle_rect(gpu->dma.x, gpu->dma.y, gpu->dma.w, gpu->dma.h);
   if (is_read)
     pica_readback_rect(gpu->dma.x, gpu->dma.y, gpu->dma.w, gpu->dma.h);
@@ -1230,7 +1247,14 @@ void GPUreadDataMem(uint32_t *mem, int count)
     sync_ecmds_status_bits(&gpu);
   }
 
-  if (gpu.dma.h)
+  if (bps_trace_read) {
+    bps_read_trace[3]++;
+    bps_read_trace[4]=count;
+    bps_read_trace[5]=gpu.dma.h ? do_vram_io(&gpu, mem, count, 1) : 0;
+    bps_read_trace[6]=gpu.dma.h;
+    bps_read_trace[7]=gpu.dma.offset;
+  }
+  else if (gpu.dma.h)
     do_vram_io(&gpu, mem, count, 1);
 }
 

@@ -52,8 +52,8 @@ static inline void psx3d_skip_protected_flip(psx3d_skip_state *s)
  * reach half immediately. Recover one step only with sustained headroom.
  * Half -> 3/4 needs 8 blocks below 90%; 3/4 -> full needs 6 below 85%.
  * Manual FS0/1/2 and mode safety are unchanged. */
-static inline void psx3d_skip_auto_observe(psx3d_skip_state *s,
-    uint64_t work, uint64_t period)
+static inline void psx3d_skip_auto_observe_policy(psx3d_skip_state *s,
+    uint64_t work, uint64_t period, unsigned half_entry_windows)
 {
   if (!s->auto_mode || !period) return;
   if (work > period * 8) {
@@ -69,7 +69,7 @@ static inline void psx3d_skip_auto_observe(psx3d_skip_state *s,
     s->auto_low_windows=0; s->auto_direction=0;
   } else if (s->auto_skip<2 && s->auto_work>budget) {
     if(s->auto_direction!=1){s->auto_direction=1;s->auto_low_windows=0;}
-    if (++s->auto_low_windows>=2) s->auto_skip++;
+    if (++s->auto_low_windows >= (s->auto_skip == 1 ? half_entry_windows : 2)) s->auto_skip++;
   } else if (s->auto_skip && s->auto_work*100 < budget*(s->auto_skip==2?90:85)) {
     if(s->auto_direction!=2){s->auto_direction=2;s->auto_low_windows=0;}
     if (++s->auto_low_windows >= (s->auto_skip==2?8:6)) s->auto_skip--;
@@ -82,6 +82,13 @@ static inline void psx3d_skip_auto_observe(psx3d_skip_state *s,
     s->streak=0;
   }
   s->auto_frames=0; s->auto_work=0;
+}
+
+/* Default behavior for every other title. */
+static inline void psx3d_skip_auto_observe(psx3d_skip_state *s,
+    uint64_t work, uint64_t period)
+{
+  psx3d_skip_auto_observe_policy(s, work, period, 2);
 }
 
 static inline unsigned psx3d_skip_auto_draw_pct(const psx3d_skip_state *s)

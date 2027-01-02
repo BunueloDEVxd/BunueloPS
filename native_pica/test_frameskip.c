@@ -73,6 +73,21 @@ int main(void)
     assert(a.auto_skip==2);
     for(unsigned i=0;i<72;i++)psx3d_skip_auto_observe(&a,13000,period);
     assert(a.auto_skip==1);
+    /* CTR: tolerate 3 moderate overload windows at 75%, but not 4.
+     * Full->75, emergency half rendering and manual mode are unchanged. */
+    psx3d_skip_state ctr={.auto_mode=1,.enabled=1,.auto_skip=0};
+    for(unsigned i=0;i<48;i++)psx3d_skip_auto_observe_policy(&ctr,18000,period,4);
+    assert(ctr.auto_skip==1);
+    for(unsigned i=0;i<95;i++){psx3d_skip_auto_observe_policy(&ctr,18000,period,4);assert(ctr.auto_skip==1);}
+    psx3d_skip_auto_observe_policy(&ctr,18000,period,4);
+    assert(ctr.auto_skip==2);
+    ctr=(psx3d_skip_state){.auto_mode=1,.enabled=1,.auto_skip=1};
+    for(unsigned i=0;i<24;i++)psx3d_skip_auto_observe_policy(&ctr,21000,period,4);
+    assert(ctr.auto_skip==2);
+    ctr=(psx3d_skip_state){.auto_mode=0,.enabled=1,.auto_skip=0};
+    for(unsigned i=0;i<120;i++)psx3d_skip_auto_observe_policy(&ctr,21000,period,4);
+    assert(ctr.auto_skip==0);
+    puts("CTR 75% grace: sustained overload, emergency and manual isolation PASS");
     puts("AUTO: 100/75/50 cadence, heavy/light, overload, recovery, direction, loading reset PASS");
     printf("FS1 policy: %u drawn, %u skipped, max consecutive=1: PASS\n",drawn,skipped);
 }

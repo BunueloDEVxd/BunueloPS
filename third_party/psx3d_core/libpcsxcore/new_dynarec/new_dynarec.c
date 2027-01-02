@@ -46,6 +46,8 @@ int psx3d_prof_on;
 #ifdef _3DS
 #include "../bunuelo_gte_profile.h"
 BunueloGteProfile bunuelo_gte_prof;
+/* Set before each retro_init; new_dynarec_init clears translated blocks. */
+int bunuelo_gte_emit_profile=1;
 static uint32_t bunuelo_gte_rng=0x713b5a9du;
 static unsigned long long bunuelo_gte_started;
 static int bunuelo_gte_active;

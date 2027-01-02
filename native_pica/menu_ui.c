@@ -106,6 +106,17 @@ void menu_release_covers(void){
     art_count=cache_age=art_scans=0;art_index_ready=art_index_complete=false;
     free(rotated_bg);rotated_bg=NULL;
 }
+/* The visible five and directory index survive a game. Drop all other
+ * decoded images and the rebuildable background to cap retained heap. */
+void menu_prepare_game(unsigned count,unsigned selected){
+    int slots[5];menu_slots(count,selected,slots);
+    for(unsigned i=0;i<COVER_CACHE_SIZE;i++){
+        bool keep=false;
+        for(unsigned j=0;j<5;j++)if(slots[j]>=0&&cache[i].age&&cache[i].index==slots[j])keep=true;
+        if(!keep){free(cache[i].pixels);cache[i]=(Cover){0,NULL,0};}
+    }
+    free(rotated_bg);rotated_bg=NULL;
+}
 unsigned menu_cover_directory_scans(void){return art_scans;}
 static bool english;
 void menu_set_language(bool value){english=value;}
@@ -375,6 +386,12 @@ static void heading(Surface s,const char *name){
     rect(s,0,0,320,30,PANEL);rect(s,0,28,320,2,EDGE);
     button(s,3,3,34,24,"<",&f15,false);label(s,160,5,name,&f15,TEXT,true);
 }
+void menu_draw_transition(bool closing){
+    Surface s=bottom_surface();if(!s.pixels)return;
+    memset(s.pixels,0,320*240*2);
+    panel(s,35,85,250,70,false);
+    label(s,160,111,closing?tr("Volviendo al selector...","Returning to menu..."):tr("Iniciando juego...","Starting game..."),&f14,TEXT,true);
+}
 void menu_draw_page(int page,const UiConfig *c,int mapping,bool in_game){
     menu_set_language(c->english);
     Surface s=bottom_surface();if(!s.pixels)return;memset(s.pixels,0,320*240*2);
@@ -410,6 +427,20 @@ void menu_draw_page(int page,const UiConfig *c,int mapping,bool in_game){
 void menu_draw_fps(bool visible,double fps){
     Surface s=bottom_surface();if(!s.pixels)return;rect(s,247,215,68,20,BG);
     if(visible){char value[20];snprintf(value,sizeof value,"FPS %.0f",fps);border(s,247,215,68,20,1,EDGE);label(s,281,218,value,&f12,TEXT,true);}
+}
+void menu_draw_dev_selector(unsigned count,unsigned scans,bool stereo){
+    Surface s=bottom_surface();if(!s.pixels)return;
+    char text[64];rect(s,5,5,290,65,PANEL);border(s,5,5,290,65,1,EDGE);
+    label(s,13,11,"DEV ON  |  PICA / JIT",&f12,BRIGHT,false);
+    snprintf(text,sizeof text,"Games: %u   Cover scans: %u   3D: %s",count,scans,stereo?"ON":"OFF");
+    label(s,13,30,text,&f10,TEXT,false);
+    label(s,13,49,"L + R + SELECT: OFF",&f10,TEXT,false);
+}
+void menu_draw_dev_game(const char *line1,const char *line2,const char *line3){
+    Surface s=bottom_surface();if(!s.pixels)return;
+    rect(s,0,210,320,30,PANEL);
+    label(s,4,210,line1,&f10,BRIGHT,false);
+    label(s,4,225,line3&&*line3?line3:line2,&f10,TEXT,false);
 }
 /* Compact controls keep a two-pixel glow inside the spacing budget. */
 static void game_button(Surface s,unsigned id,const char *text,const MenuFont *font,bool active){

@@ -39,6 +39,7 @@
 #include "../libpcsxcore/cheat.h"
 #include "../libpcsxcore/r3000a.h"
 #include "../libpcsxcore/gpu.h"
+#include "../libpcsxcore/psxhw.h"
 #include "../libpcsxcore/sio.h"
 #include "../libpcsxcore/database.h"
 #include "../plugins/dfsound/out.h"
@@ -4076,4 +4077,44 @@ void bunuelo_native_diag(uint32_t out[7])
    out[0]=psxRegs.pc;out[1]=psxRegs.cycle;out[2]=psxRegs.CP0.n.SR;
    out[3]=psxRegs.CP0.n.Cause;out[4]=Config.HLE;out[5]=Config.SlowBoot;
    out[6]=Config.Cpu==CPU_DYNAREC;
+}
+
+
+/* Exact disc serial: no filename guessing, no effect on other games. */
+bool bunuelo_native_ctr_auto_policy(void)
+{
+   return strcasecmp(CdromId, "SCUS94426") == 0;
+}
+
+/* Full-render compatibility for RE3, before the first retro_run.
+ * Detect the disc by its executable ID where known; filenames are also
+ * handled by the frontend. The label is not a reliable title database. */
+bool bunuelo_native_re3_full_draw(void)
+{
+   if (strcasecmp(CdromId, "SLUS00923") != 0)
+      return false;
+   frameskip_type = FRAMESKIP_NONE;
+   frameskip_counter = 0;
+   pl_rearmed_cbs.frameskip = 0;
+   pl_rearmed_cbs.fskip_force = 0;
+   pl_rearmed_cbs.fskip_dirty = 0;
+   plugin_call_rearmed_cbs();
+   return true;
+}
+
+
+/* Read the core's shadow registers, not GPU_readStatus (which may flush).
+ * Called at completed frame boundaries, only by the DEV frontend. */
+void bunuelo_native_hw_diag(uint32_t out[16])
+{
+   out[0]=psxHu32(0x1070); out[1]=psxHu32(0x1074);
+   out[2]=SWAPu32(HW_DMA2_MADR); out[3]=SWAPu32(HW_DMA2_BCR);
+   out[4]=SWAPu32(HW_DMA2_CHCR); out[5]=SWAPu32(HW_DMA_ICR);
+   out[6]=SWAPu32(HW_GPU_STATUS); out[7]=psxRegs.interrupt;
+   out[8]=psxRegs.gpuIdleAfter-psxRegs.cycle;
+   out[9]=psxRegs.CP0.n.SR; out[10]=psxRegs.CP0.n.Cause;
+   out[11]=Config.GpuListWalking<0?Config.hacks.gpu_slow_list_walking:Config.GpuListWalking;
+   out[12]=psxRegs.CP0.n.EPC; out[13]=psxRegs.GPR.n.ra;
+   out[14]=psxRegs.event_cycles[1]-psxRegs.cycle;
+   out[15]=psxRegs.event_cycles[2]-psxRegs.cycle;
 }

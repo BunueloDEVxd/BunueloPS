@@ -12,6 +12,13 @@ int main(void){
     assert(save_read_exact(legacy,b,sizeof b));assert(save_write_atomic(card,NULL,0,b,sizeof b));
     a[12000]=99;assert(save_write_atomic(card,NULL,0,a,sizeof a));assert(save_read_exact(card,b,sizeof b)&&b[12000]==99);
     assert(save_read_exact(legacy,b,sizeof b)&&b[12000]==0); // old data untouched
+    CardPersist cp={7,false};
+    assert(card_needs_write(&cp,7)); // new card or loaded backup
+    card_persist_result(&cp,7,true);assert(!card_needs_write(&cp,7));
+    assert(card_needs_write(&cp,8));card_persist_result(&cp,8,false);
+    assert(card_needs_write(&cp,8));card_persist_result(&cp,8,true);
+    assert(!card_needs_write(&cp,8));cp.primary=false; // state load
+    assert(card_needs_write(&cp,8));
     unsigned char state[1024],out[1024];
     for(unsigned i=0;i<3;i++){assert(save_state_path(path[i],sizeof path[i],card,i+1));memset(state,i+1,sizeof state);assert(save_state_write(path[i],state,sizeof state));}
     for(unsigned i=0;i<3;i++){assert(save_state_read_backup(path[i],out,sizeof out));for(unsigned j=0;j<sizeof out;j++)assert(out[j]==i+1);}

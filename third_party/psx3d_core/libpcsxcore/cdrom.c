@@ -924,8 +924,19 @@ void cdrInterrupt(void) {
 
 		case CdlPause:
 			if (cdr.DriveState == DRIVESTATE_SEEK) {
-				error = ERROR_NOTREADY;
-				goto set_error;
+				/* RE3 USA: a canceled SeekL/P second response can leave
+				 * DriveState=SEEK without any read/seek event to finish it.
+				 * In that state Pause would return NOTREADY forever.
+				 * Preserve the normal error during an active read/seek. */
+				if (strcmp(CdromId, "SLUS00923") || cdr.Reading || cdr.Play ||
+				    (psxRegs.interrupt & ((1u << PSXINT_CDREAD) | (1u << PSXINT_CDR)))) {
+					error = ERROR_NOTREADY;
+					goto set_error;
+				}
+				SysPrintf("RE3 CDR: recovering orphan seek before Pause\n");
+				SetPlaySeekRead(cdr.StatP, 0);
+				cdr.Result[0] = cdr.StatP;
+				cdr.DriveState = DRIVESTATE_STANDBY;
 			}
 			if (cdr.AdpcmActive) {
 				cdr.AdpcmActive = 0;
@@ -1817,4 +1828,13 @@ int cdrFreeze(void *f, int Mode) {
 void LidInterrupt(void) {
 	getCdInfo();
 	cdrLidSeekInterrupt();
+}
+
+
+/* Read-only snapshot, no register reads with side effects. */
+void bunuelo_cdr_diag(uint32_t out[9])
+{
+    out[0]=cdr.CmdInProgress; out[1]=cdr.IrqStat; out[2]=cdr.IrqMask;
+    out[3]=cdr.StatP; out[4]=cdr.Reading; out[5]=cdr.DriveState;
+    out[6]=cdr.Irq1Pending; out[7]=cdr.FifoOffset; out[8]=cdr.FifoSize;
 }

@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include "menu_ui.h"
 #include "cover_pbp.h"
+#include "re3_compat.h"
 static uint16_t top[400*240+32],bottom[320*240+32],last[400*240];
 static unsigned swaps;
 static uint16_t right[400*240+32];
@@ -38,7 +39,23 @@ int main(void){
     assert(bottom[menu_fb_index(0,0)]==0);
     menu_draw_bottom(true,"AUTO","VARIABLE",true);guards();
     assert(bottom[menu_fb_index(100,0)]!=0);
+    bool latch=false;
+    assert(!menu_dev_chord(false,&latch));assert(menu_dev_chord(true,&latch));
+    assert(!menu_dev_chord(true,&latch));assert(!menu_dev_chord(false,&latch));
+    assert(menu_dev_chord(true,&latch));
+    assert(re3_compat_name("Resident Evil 3 - Nemesis (USA).cue"));
+    assert(re3_compat_name("BIOHAZARD 3.chd"));assert(re3_compat_name("RE3.cue"));
+    assert(!re3_compat_name("Resident Evil 2.cue"));assert(!re3_compat_name("Dino Crisis.cue"));
     UiConfig cfg=ui_defaults();
+    menu_draw_page(UI_HOME,&cfg,-1,false);
+    uint16_t settings=bottom[menu_fb_index(70,82)];
+    menu_draw_dev_selector(64,2,true);guards();
+    assert(bottom[menu_fb_index(70,82)]==settings);
+    menu_draw_game(&cfg,2,false,false,0,"",30);
+    uint16_t before[320*240];memcpy(before,bottom,sizeof before);
+    menu_draw_dev_game("DEV JIT PICA VID 30 EMU 60 D100%","ms CORE 10 VIDEO 2 AUDIO 1","Audio 100% buf 2048 cut 0");guards();
+    for(unsigned x=0;x<320;x++)for(unsigned y=0;y<210;y++)assert(bottom[menu_fb_index(x,y)]==before[menu_fb_index(x,y)]);
+    puts("DEV toggle, overlay bounds and RE3 name match PASS");
     for(unsigned lang=0;lang<2;lang++){
         cfg.english=lang;for(int page=UI_HOME;page<=UI_MAP;page++){menu_draw_page(page,&cfg,-1,false);guards();}
         for(int c=0;c<2;c++){
@@ -118,6 +135,15 @@ int main(void){
     // Returning to a recent cover should still use the decoded LRU image.
     remove("sdmc:/cover/Game 001.bin");
     menu_draw_top(many,64,1);assert(top[menu_fb_index(200,100)]==0x1001);
+    // After game preparation the selected three nearby cached covers
+    // and the index must survive, even if the image disappears from disk.
+    unsigned scans=menu_cover_directory_scans();
+    menu_prepare_game(64,1);
+    menu_draw_top(many,64,1);assert(top[menu_fb_index(200,100)]==0x1001);
+    assert(menu_cover_directory_scans()==scans);
+    menu_draw_transition(false);guards();assert(bottom[menu_fb_index(35,85)]!=0);
+    menu_draw_transition(true);guards();assert(bottom[menu_fb_index(35,85)]!=0);
+    puts("Launch/return: retained visible covers, no repeated SD index scan, transition screen PASS");
     puts("64 games forward/back: 6 directory scans total, decoded LRU hit PASS");
     menu_release_covers();
     for(unsigned i=0;i<64;i++){snprintf(path,sizeof path,"sdmc:/cover/Game %03u.bin",i);remove(path);}

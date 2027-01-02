@@ -15,22 +15,22 @@ git status
 git diff --stat
 git add .
 git diff --cached --stat
-git commit -m "Release BunueloPS 1.1"
+git commit -m "Release BunueloPS 1.2"
 git push origin main
 ```
 
 No subir juegos, BIOS, saves, archivos privados, directorios build ni debug.
-El ZIP de actualización contiene el QR de v1.1. Si se requiere regenerarlo:
+El ZIP de actualización contiene el QR de v1.2. Si se requiere regenerarlo:
 ```powershell
 py -m pip install "qrcode[pil]"
-py tools/generar_qr.py --repo BunueloDEVxd/BunueloPS --tag v1.1
+py tools/generar_qr.py --repo BunueloDEVxd/BunueloPS --tag v1.2
 ```
 
-En GitHub ir a Releases > Draft a new release, crear tag v1.1 con target main,
-título BunueloPS 1.1. Adjuntar BunueloPS.cia, BunueloPS.3dsx y el ZIP de SD
+En GitHub ir a Releases > Draft a new release, crear tag v1.2 con target main,
+título BunueloPS 1.2. Adjuntar BunueloPS.cia, BunueloPS.3dsx y el ZIP de SD
 de la release. Los binarios están fuera del repo (en assets de la Release).
-Usar las notas RELEASE-1.1.md, marcar como latest, no prerelease y publicar.
-No reemplazar ni borrar v1.0.
+Usar las notas RELEASE-1.2.md, marcar como latest, no prerelease y publicar.
+No reemplazar ni borrar v1.0 ni v1.1. Extraer CIA y 3DSX del ZIP de SD antes de adjuntarlos; subir también el ZIP completo.
 Verificar sin iniciar sesión la descarga:
-https://github.com/BunueloDEVxd/BunueloPS/releases/download/v1.1/BunueloPS.cia
+https://github.com/BunueloDEVxd/BunueloPS/releases/download/v1.2/BunueloPS.cia
 El QR únicamente funcionará después de publicar ese asset con nombre exacto.

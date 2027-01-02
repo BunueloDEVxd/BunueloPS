@@ -4,10 +4,10 @@ from pathlib import Path
 import qrcode
 p=argparse.ArgumentParser()
 p.add_argument("--repo",required=True,help="GitHub OWNER/REPO")
-p.add_argument("--tag",default="v1.1",help="Release tag, e.g. v1.1")
+p.add_argument("--tag",default="v1.2",help="Release tag, e.g. v1.2")
 args=p.parse_args()
 if not re.fullmatch(r"v[0-9]+(?:\.[0-9]+)+(?:[-A-Za-z0-9.]*)",args.tag):
- p.error("Use a version tag such as v1.1")
+ p.error("Use a version tag such as v1.2")
 if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+",args.repo):
  p.error("Use OWNER/REPO, without URL or spaces")
 root=Path(__file__).resolve().parents[1]

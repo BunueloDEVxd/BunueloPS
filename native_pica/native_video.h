@@ -13,4 +13,5 @@ void native_video_report(void);
 void native_video_checkpoint(void);
 
 void native_video_suspend(void);
+void native_video_cancel_suspended(void);
 void native_video_resume(void);

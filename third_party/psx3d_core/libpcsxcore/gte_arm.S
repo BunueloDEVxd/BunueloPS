@@ -161,7 +161,11 @@ FUNCTION(gteRTPS_sf1lm0_arm):     @ r0=CP2 (d,c),
     ssatx    r11,r2, r12, 16      @ gteIR2
     ssatx    r6, r3, r12, 16      @ gteIR3
     strd_    r2, r3, r0, 4*26     @ gteMAC|23
+#if defined(_3DS) && defined(HAVE_ARMV6)
+    ldr      r12, =bps_gte_recip  @ same exact normalized table as RTPT
+#else
     ldr      r12,[r0, #LO_cop2_to_gte_divider_tab_ptr] @ gte_divider_tab
+#endif
     clz      r8, r9
     str      r1, [r0, #4*25]      @ gteMAC1
  F( cmp      r9, r3       )
@@ -174,6 +178,24 @@ FUNCTION(gteRTPS_sf1lm0_arm):     @ r0=CP2 (d,c),
     mov      r7, r9, lsl r8
     str      r6, [r0, #4*11]      @ gteIR3
     bic      r7, #0x8000
+#if defined(_3DS) && defined(HAVE_ARMV6)
+    @ r7 is normalized depth minus 0x8000. Keep invalid numerator
+    @ signed and use the original final clamp, just as in RTPT.
+    cmp         r3, r9, lsl #1
+    ldrlt       r7, [r12, r7, lsl #2]
+    mvnge       r3, #0
+    movge       r7, #0x10000
+ F( orrge       lr, #(1<<17) )
+ F( cmp         r10,r1       )
+ F( orrne       lr, #(1<<24) )
+    ldr         r1, [r0, #4*(32+24)] @ OFX
+    ldr         r12,[r0, #4*(32+25)] @ OFY
+    ldr         r6, [r0, #4*17]      @ old SZ1
+ F( cmp         r11,r2       )
+ F( orrne       lr, #(1<<23) )
+    mov         r4, r3, lsl r8
+    str         r6, [r0, #4*16]
+#else
     add      r5, r7, #0x40
 
     mov         r6, #0
@@ -200,6 +222,7 @@ FUNCTION(gteRTPS_sf1lm0_arm):     @ r0=CP2 (d,c),
     mov         r4, r3, lsl r8
     str         r6, [r0, #4*16]
     lsr         r7, #8
+#endif
     mov         r5, #0x8000
     mov         r8, #0
     smlal       r5, r8, r7, r4

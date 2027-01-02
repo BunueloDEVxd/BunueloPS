@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "ui_config.h"
-#define BUNUELO_VERSION "1.1"
+#define BUNUELO_VERSION "1.2"
 typedef struct { char *name; bool old; } Game;
 bool menu_update_stereo(void);
 void menu_disable_stereo(void);
@@ -13,12 +13,21 @@ void menu_draw_top(const Game *games,unsigned count,unsigned selected);
 void menu_animate(const Game *games,unsigned count,unsigned previous,unsigned selected,int direction);
 void menu_draw_bottom(bool settings,const char *frameskip,const char *audio,bool bios);
 void menu_release_covers(void);
+void menu_prepare_game(unsigned count,unsigned selected);
+void menu_draw_transition(bool closing);
 unsigned menu_cover_directory_scans(void);
 enum { UI_HOME, UI_SETTINGS, UI_AUDIO, UI_MAP, UI_GAME };
 void menu_set_language(bool english);
 void menu_draw_page(int page,const UiConfig *c,int mapping,bool in_game);
 void menu_draw_game(const UiConfig *c,unsigned slot,bool paused,bool swapped,int confirm,const char *status,double fps);
 void menu_draw_fps(bool visible,double fps);
+void menu_draw_dev_selector(unsigned count,unsigned scans,bool stereo);
+void menu_draw_dev_game(const char *line1,const char *line2,const char *line3);
+static inline bool menu_dev_chord(bool all_held,bool *latched){
+    bool toggle=all_held&&!*latched;
+    *latched=all_held;
+    return toggle;
+}
 void menu_draw_exit(const UiConfig *c);
 typedef struct { unsigned x,y,w,h; } UiRect;
 enum { GAME_PREV,GAME_SLOT,GAME_NEXT,GAME_SAVE,GAME_LOAD,GAME_PAUSE,GAME_SETTINGS,GAME_EXIT,

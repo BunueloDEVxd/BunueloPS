@@ -83,6 +83,10 @@ build/raw_stress.exe: tests/make_gpu_stress.py | build
 build/pica_stress.exe: tests/make_gpu_stress.py | build
 	python3 $< $@ pica
 test: build/pica_stress.exe build/raw_stress.exe build/flat_stress.exe $(BLEND_TESTS) build/demo.iso build/demo.cue build/motion.cue build/hires.cue build/gpu_stress.exe build/gpu_stress8.exe build/cache_stress.exe build/cache_stress8.exe
+	cc -std=gnu11 -O2 -Wall -Wextra -Werror native_pica/test_save_io.c -lz -o build/test_save_io
+	build/test_save_io
+	cc -std=gnu11 -O2 -Wall -Wextra -Werror native_pica/test_frameskip.c -o build/test_frameskip
+	build/test_frameskip
 	cc -std=gnu11 -O2 -Wall -Wextra -Werror -DBPS_TEST_RECIP -Ithird_party/psx3d_core/include -Ithird_party/psx3d_core/libpcsxcore native_pica/test_gte_recip.c third_party/psx3d_core/libpcsxcore/gte_divider.c -o build/test_gte_recip
 	build/test_gte_recip
 	cc -std=gnu11 -O2 -Wall -Wextra -Werror native_pica/test_gte_mac_nf.c -o build/test_gte_mac_nf
